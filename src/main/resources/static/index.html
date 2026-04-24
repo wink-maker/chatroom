@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>在线聊天室</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: "Microsoft YaHei", sans-serif;
+        }
+        body {
+            background-color: #f0f2f5;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .container {
+            background-color: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            width: 400px;
+        }
+        h3 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 25px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            color: #666;
+            font-size: 14px;
+        }
+        input {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        button {
+            width: 48%;
+            padding: 10px;
+            border: none;
+            border-radius: 5px;
+            background-color: #409eff;
+            color: white;
+            font-size: 14px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #66b1ff;
+        }
+        #chatBox {
+            height: 350px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            padding: 10px;
+            overflow-y: auto;
+            margin-bottom: 15px;
+            /* 关键：默认隐藏，登录后才显示 */
+            display: none;
+        }
+        #chatBox div {
+            margin-bottom: 10px;
+            line-height: 1.5;
+        }
+        #sendBox {
+            display: flex;
+            gap: 10px;
+            /* 关键：默认隐藏，登录后才显示 */
+            display: none;
+        }
+        #messageInput {
+            flex: 1;
+            margin-bottom: 0;
+        }
+        #sendBtn {
+            width: auto;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div id="loginBox">
+        <h3>用户登录</h3>
+        <label for="username">用户名：</label>
+        <input type="text" id="username" placeholder="请输入用户名">
+        <label for="password">密码：</label>
+        <input type="password" id="password" placeholder="请输入密码">
+        <label for="nickname">昵称：</label>
+        <input type="text" id="nickname" placeholder="请输入昵称（注册用）">
+        <button onclick="register()">注册</button>
+        <button onclick="login()">登录</button>
+    </div>
+
+    <div id="chatBox"></div>
+
+    <div id="sendBox">
+        <input type="text" id="messageInput" placeholder="输入消息">
+        <button id="sendBtn" onclick="sendMessage()">发送</button>
+    </div>
+</div>
+
+<script>
+    let currentUser = null;
+    let socket = null;
+
+    // 获取完整时间：yyyy-MM-dd HH:mm:ss
+    function getCurrentTime() {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = String(now.getMonth() + 1).padStart(2, '0');
+        const day = String(now.getDate()).padStart(2, '0');
+        const h = String(now.getHours()).padStart(2, '0');
+        const m = String(now.getMinutes()).padStart(2, '0');
+        const s = String(now.getSeconds()).padStart(2, '0');
+        return `${year}-${month}-${day} ${h}:${m}:${s}`;
+    }
+
+    // 注册
+    function register() {
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+        const nickname = document.getElementById('nickname').value;
+
+        if (!username || !password || !nickname) {
+            alert('请填写完整信息');
+            return;
+        }
+
+        fetch('/user/register?username=' + username + '&password=' + password + '&nickname=' + nickname, {
+            method: 'POST'
+        }).then(res => res.text()).then(msg => {
+            alert(msg);
+        });
+    }
+
+    // 登录
+    function login() {
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+
+        fetch('/user/login?username=' + username + '&password=' + password, {
+            method: 'POST'
+        }).then(res => res.json()).then(data => {
+            if (data.success) {
+                currentUser = {
+                    userId: data.userId,
+                    nickname: data.nickname
+                };
+
+                // 隐藏登录框，显示聊天和发送框
+                document.getElementById('loginBox').style.display = 'none';
+                document.getElementById('chatBox').style.display = 'block';
+                document.getElementById('sendBox').style.display = 'flex';
+
+                connectWebSocket();
+            } else {
+                alert(data.msg);
+            }
+        });
+    }
+
+    // 连接WebSocket
+    function connectWebSocket() {
+        socket = new WebSocket("ws://" + window.location.host + "/chat");
+
+        socket.onopen = function () {
+            console.log("连接成功");
+        };
+
+        socket.onmessage = function (event) {
+            const chatBox = document.getElementById('chatBox');
+            chatBox.innerHTML += '<div>' + event.data + '</div>';
+            chatBox.scrollTop = chatBox.scrollHeight;
+        };
+    }
+
+    // 发送消息（带完整时间）
+    function sendMessage() {
+        const input = document.getElementById('messageInput');
+        const msg = input.value.trim();
+
+        if (!msg || !socket || socket.readyState !== 1) {
+            return;
+        }
+
+        const time = getCurrentTime();
+        const sendStr = `[${time}] ${currentUser.nickname}：${msg}`;
+        socket.send(sendStr);
+        input.value = "";
+    }
+</script>
+
+</body>
+</html>
